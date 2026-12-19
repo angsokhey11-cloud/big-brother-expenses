@@ -1441,6 +1441,11 @@
             </select>
           </div>
 
+          <div class="field" id="salesmanCashSourceWrap" hidden>
+            <label for="salesmanCashSource">Salesman / Location</label>
+            <select id="salesmanCashSource"><option value="">Select salesman and location</option></select>
+            <small>Deduct this paid expense from the selected salesman's daily sale cash settlement.</small>
+          </div>
           <div class="field conditional-payment-field" id="unpaidDueDateWrap" hidden>
             <label for="dueDate">Due Date</label>
             <input id="dueDate" type="date">
@@ -4546,6 +4551,23 @@
     });
   }
 
+  const SALESMAN_CASH_SOURCE="Salesman Daily Sale Cash Collection";
+  let salesmanCashLocations=[], salesmanCashLoaded=false;
+  function syncSalesmanCashSource(){
+    const active=$("paymentStatus").value==="PAID"&&$("paymentMethod").value===SALESMAN_CASH_SOURCE;
+    $("salesmanCashSourceWrap").hidden=!active;
+    $("salesmanCashSource").required=active;
+    if(active&&!salesmanCashLoaded){
+      $("salesmanCashSource").disabled=true;
+      window.BBExpensesAdapter.rpc("bb_salesman_expense_locations_v1").then(rows=>{
+        salesmanCashLocations=Array.isArray(rows)?rows:[];
+        salesmanCashLoaded=true;
+        const sel=$("salesmanCashSource");
+        sel.replaceChildren(new Option("Select salesman and location",""));
+        for(const row of salesmanCashLocations)sel.appendChild(new Option(row.salesmanName+" · "+row.locationCode,row.locationCode));
+      }).catch(e=>setStatus(e.message||"Could not load salesmen.",true)).finally(()=>$("salesmanCashSource").disabled=false);
+    }
+  }
   function fillPaymentMethods(methods){
     var select = $("paymentMethod");
     select.innerHTML = '<option value="">Select Payment Method</option>';
@@ -4556,6 +4578,8 @@
       option.textContent = method;
       select.appendChild(option);
     });
+    if(!Array.from(select.options).some(o=>o.value===SALESMAN_CASH_SOURCE))select.appendChild(new Option(SALESMAN_CASH_SOURCE,SALESMAN_CASH_SOURCE));
+    syncSalesmanCashSource();
   }
 
   function handleCategoryChange(){
@@ -4633,7 +4657,9 @@
   }
 
   function collectPayload(){
+    const source=salesmanCashLocations.find(x=>x.locationCode===$("salesmanCashSource").value);
     return {
+      ...($("paymentMethod").value===SALESMAN_CASH_SOURCE&&source?{salesmanStaffId:source.salesmanStaffId,locationCode:source.locationCode}:{}),
       expenseDate:clean($("expenseDate").value),
       expenseType:clean($("expenseType").value),
       category:getCategoryValue(),
@@ -4668,6 +4694,7 @@
       return "Payment Method is required for a paid expense.";
     }
 
+    if(data.paymentMethod===SALESMAN_CASH_SOURCE&&(!data.salesmanStaffId||!data.locationCode))return "Select salesman and location.";
     if(data.paymentStatus === "UNPAID" && !data.dueDate){
       return "Due Date is required for an unpaid expense.";
     }
@@ -4747,6 +4774,16 @@
       return;
     }
 
+    const isSalesmanCash=payload.paymentMethod===SALESMAN_CASH_SOURCE;
+    const fingerprint=JSON.stringify(payload);
+    const session=JSON.parse(localStorage.getItem("BB_SUPABASE_DEV_SESSION_V1")||"null");
+    const requestKey="BB_SALESMAN_EXPENSE_REQUEST_"+String(session?.user?.id||"");
+    if(isSalesmanCash){
+      let previous=null;
+      try{previous=JSON.parse(sessionStorage.getItem(requestKey)||"null")}catch(_){}
+      payload.requestId=previous?.fingerprint===fingerprint?previous.id:crypto.randomUUID();
+      try{sessionStorage.setItem(requestKey,JSON.stringify({fingerprint,id:payload.requestId}))}catch(_){}
+    }
     var button = $("saveBtn");
     var oldText = button.textContent;
 
@@ -4770,6 +4807,7 @@
           return;
         }
 
+        if(isSalesmanCash){try{sessionStorage.removeItem(requestKey)}catch(_){}}
         setStatus("Expense saved successfully.",false);
 
         upsertConfirmedExpense(
@@ -4918,6 +4956,10 @@
   });
 
   $("expenseForm").addEventListener("submit",handleSave);
+  $("paymentMethod").addEventListener("change",syncSalesmanCashSource);
+  $("paymentStatusPaid").addEventListener("click",syncSalesmanCashSource);
+  $("paymentStatusUnpaid").addEventListener("click",syncSalesmanCashSource);
+  $("expenseForm").addEventListener("reset",()=>setTimeout(syncSalesmanCashSource,0));
 
   [
     "expenseDate",
