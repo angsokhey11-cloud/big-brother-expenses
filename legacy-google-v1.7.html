@@ -4552,12 +4552,13 @@
   }
 
   const SALESMAN_CASH_SOURCE="Salesman Daily Sale Cash Collection";
-  let salesmanCashLocations=[], salesmanCashLoaded=false;
+  let salesmanCashLocations=[], salesmanCashLoaded=false,salesmanCashLoading=false,salesmanCashSaving=false;
   function syncSalesmanCashSource(){
     const active=$("paymentStatus").value==="PAID"&&$("paymentMethod").value===SALESMAN_CASH_SOURCE;
     $("salesmanCashSourceWrap").hidden=!active;
     $("salesmanCashSource").required=active;
-    if(active&&!salesmanCashLoaded){
+    if(active&&!salesmanCashLoaded&&!salesmanCashLoading){
+      salesmanCashLoading=true;
       $("salesmanCashSource").disabled=true;
       window.BBExpensesAdapter.rpc("bb_salesman_expense_locations_v1").then(rows=>{
         salesmanCashLocations=Array.isArray(rows)?rows:[];
@@ -4565,7 +4566,7 @@
         const sel=$("salesmanCashSource");
         sel.replaceChildren(new Option("Select salesman and location",""));
         for(const row of salesmanCashLocations)sel.appendChild(new Option(row.salesmanName+" · "+row.locationCode,row.locationCode));
-      }).catch(e=>setStatus(e.message||"Could not load salesmen.",true)).finally(()=>$("salesmanCashSource").disabled=false);
+      }).catch(e=>setStatus(e.message||"Could not load salesmen.",true)).finally(()=>{salesmanCashLoading=false;$("salesmanCashSource").disabled=false;});
     }
   }
   function fillPaymentMethods(methods){
@@ -4776,13 +4777,20 @@
 
     const isSalesmanCash=payload.paymentMethod===SALESMAN_CASH_SOURCE;
     const fingerprint=JSON.stringify(payload);
-    const session=JSON.parse(localStorage.getItem("BB_SUPABASE_DEV_SESSION_V1")||"null");
-    const requestKey="BB_SALESMAN_EXPENSE_REQUEST_"+String(session?.user?.id||"");
+    let requestKey='';
     if(isSalesmanCash){
-      let previous=null;
-      try{previous=JSON.parse(sessionStorage.getItem(requestKey)||"null")}catch(_){}
-      payload.requestId=previous?.fingerprint===fingerprint?previous.id:crypto.randomUUID();
-      try{sessionStorage.setItem(requestKey,JSON.stringify({fingerprint,id:payload.requestId}))}catch(_){}
+      if(salesmanCashSaving)return;
+      try{
+        const session=JSON.parse(localStorage.getItem("BB_SUPABASE_DEV_SESSION_V1")||"null");
+        const actor=String(session?.user?.id||"");
+        if(!actor||!globalThis.crypto?.randomUUID)throw Error("Secure user session required.");
+        requestKey="BB_SALESMAN_EXPENSE_REQUEST_"+actor;
+        const previous=JSON.parse(sessionStorage.getItem(requestKey)||"null");
+        if(previous&&previous.fingerprint!==fingerprint){setStatus("Previous expense result is unresolved. Restore the original details and retry before registering another salesman expense.",true);return;}
+        payload.requestId=previous?.id||crypto.randomUUID();
+        sessionStorage.setItem(requestKey,JSON.stringify({fingerprint,id:payload.requestId}));
+        salesmanCashSaving=true;
+      }catch(e){setStatus(e.message||"Cannot protect this expense retry.",true);return;}
     }
     var button = $("saveBtn");
     var oldText = button.textContent;
@@ -4794,6 +4802,7 @@
 
     expenseApiPost(payload)
       .then(function(result){
+        salesmanCashSaving=false;
         button.disabled = false;
         button.textContent = oldText;
 
@@ -4823,6 +4832,9 @@
         scheduleSilentSync();
       })
       .catch(function(error){
+        salesmanCashSaving=false;
+        if(isSalesmanCash&&error?.httpStatus>=400&&error.httpStatus<500&&/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3}|42501)$/.test(error.dbCode||'')){try{sessionStorage.removeItem(requestKey)}catch(_){}}
+
         button.disabled = false;
         button.textContent = oldText;
 
