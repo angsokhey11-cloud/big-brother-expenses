@@ -135,7 +135,7 @@
       !response.ok
     ){
 
-      throw new Error(
+      const error=new Error(
 
         data.message
 
@@ -156,6 +156,9 @@
         )
 
       );
+      error.httpStatus=response.status;
+      error.dbCode=typeof data.code==='string'?data.code:'';
+      throw error;
 
     }
 
