@@ -1281,7 +1281,12 @@
     }
 
 </style>
-</head>
+<style>.expense-voucher{display:block!important;color:#173957}.detail-modal:has(.expense-voucher){width:min(960px,96vw);max-width:none;max-height:96dvh}.detail-modal:has(.expense-voucher) .detail-body{overflow:auto}
+.ev-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.ev-btn{border:1px solid #cbddeb;background:#eaf2fa;color:#174875;border-radius:7px;padding:9px 13px;font:600 13px Arial;cursor:pointer}.ev-btn:disabled{opacity:.5}.ev-toolbar .ev-btn:first-child{background:#174875;color:white}.ev-warning{color:#9c5420;flex-basis:100%;font-size:12px}
+.ev-paper{padding:26px;background:white;border:1px solid #dce6ef;border-radius:8px;font-family:Arial,"Khmer OS System",sans-serif}.ev-top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:15px;border-bottom:2px solid #173957;margin-bottom:15px}.ev-top h2,.ev-top h3{margin:0;font-size:22px}.ev-top>div:last-child{text-align:right}.ev-facts,.ev-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}.ev-field{display:grid;gap:5px;overflow-wrap:anywhere}.ev-field small,.ev-description small{font-size:12px;color:#5a748a}.ev-field strong{font-size:15px}.ev-description{padding:14px 0;border-top:1px solid #dbe5ee;white-space:pre-wrap}.ev-total{display:flex;justify-content:space-between;align-items:center;padding:15px;background:#eaf2fb;border-radius:8px}.ev-total strong{font-size:25px}.ev-sign{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:55px;text-align:center;font-size:12px}.ev-sign span{border-top:1px solid #798998;padding-top:6px}.ev-form input,.ev-form select,.ev-form textarea{min-width:0;width:100%;font:14px Arial,"Khmer OS System",sans-serif;padding:9px;border:1px solid #cbdbe8;border-radius:7px;background:white;color:#173957}.ev-form [hidden]{display:none!important}.ev-preview,.ev-history{margin-top:15px;padding:14px;background:#eef5fa;border-radius:8px}.ev-preview .ev-field,.ev-history .ev-field{margin:9px 0}.ev-preview:empty{display:none}
+@media(max-width:720px){.detail-modal:has(.expense-voucher){width:100vw!important;max-height:100dvh!important;border-radius:0!important}.ev-paper{padding:12px}.ev-top h2,.ev-top h3{font-size:17px}.ev-facts,.ev-form{gap:9px}.ev-field strong{font-size:13px}.ev-total strong{font-size:21px}.ev-toolbar{gap:5px}.ev-btn{font-size:12px;padding:8px}.ev-form label:has(textarea){grid-column:1/-1}.ev-form input,.ev-form select{font-size:13px}}
+@media print{body.ev-print *{visibility:hidden!important}body.ev-print .ev-paper,body.ev-print .ev-paper *{visibility:visible!important}body.ev-print .ev-paper{position:absolute!important;inset:0!important;width:100%!important;border:0;box-shadow:none}body.ev-print .detail-overlay,body.ev-print .detail-modal,body.ev-print .detail-body{position:static!important;overflow:visible!important;max-height:none!important;background:white!important;border:0!important}body.ev-print .ev-toolbar,body.ev-print .detail-head{display:none!important}}
+</style></head>
 
 <body>
 
@@ -4390,53 +4395,95 @@
       });
   }
 
-  function showExpenseDetail(expenseId){
-    var expense = findExpenseAnywhere(expenseId);
-
-    if(!expense) return;
-
-    var fields = [
-      ["Expense ID", expense.expenseId],
-      ["Expense Date", formatDateDDMMYYYY(expense.expenseDate)],
-      ["Expense Type", displayType(expense.expenseType)],
-      ["Category", expense.category],
-      ["Payee ID", expense.payeeId || "-"],
-      ["Payee / Paid To", expense.payee],
-      ["Description", expense.description],
-      ["Currency", expense.currency],
-      ["Exchange Rate", num(expense.exchangeRate) > 0 ? num(expense.exchangeRate).toLocaleString("en-US") : "-"],
-      ["Original Amount", formatMoney(expense.amount,expense.currency || "USD")],
-      ["Amount USD", formatMoney(expense.amountUSD,"USD")],
-      ["Payment Method", expense.paymentMethod || "-"],
-      ["Reference / Receipt No.", expense.referenceNo || "-"],
-      ["Due Date", expense.dueDate ? formatDateDDMMYYYY(expense.dueDate) : "-"],
-      ["Status", expense.status || "PAID"],
-      ["Paid Amount", formatMoney(expense.paidAmount,expense.currency || "USD")],
-      ["Balance", formatMoney(expense.balance,expense.currency || "USD")],
-      ["Note", expense.note || "-"],
-      ["Created At", formatDateTime(expense.createdAt)],
-      ["Updated At", formatDateTime(expense.updatedAt)]
-    ];
-
-    $("detailTitle").textContent =
-      "Expense Detail — " + clean(expense.expenseId);
-
-    $("detailGrid").innerHTML = fields.map(function(field,index){
-      var full = [
-        "Description",
-        "Note"
-      ].indexOf(field[0]) >= 0;
-
-      return [
-        '<div class="detail-cell',full ? " full" : "",'">',
-          "<small>",esc(field[0]),"</small>",
-          "<strong>",esc(field[1]),"</strong>",
-        "</div>"
-      ].join("");
-    }).join("");
-
-    $("expenseDetailOverlay").hidden = false;
+function showExpenseDetail(expenseId){
+ const expense=findExpenseAnywhere(expenseId);if(!expense)return;
+ const overlay=$("expenseDetailOverlay"),grid=$("detailGrid"),header=$("detailTitle");
+ header.textContent="Expense Voucher";
+ grid.replaceChildren();grid.className="expense-voucher";
+ const E=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n},
+ add=(n,...kids)=>{n.append(...kids);return n},
+ B=(t,fn)=>{const b=E('button',t,'ev-btn');b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){alert(e.message)}finally{b.disabled=false}};return b},
+ pair=(label,value)=>add(E('div',null,'ev-field'),E('small',label),E('strong',value||'—')),
+ fmtDate=d=>d?new Date(d.slice(0,10)+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).replaceAll(' ','-'):'—',
+ m=(n,c=expense.currency)=>formatMoney(n,c);
+ const toolbar=E('div',null,'ev-toolbar'),paper=E('article',null,'ev-paper');
+ grid.append(toolbar,paper);
+ const top=add(E('div',null,'ev-top'),add(E('div'),E('h2','BIG BROTHER'),E('small','Finance & Accounting')),add(E('div'),E('h3','EXPENSE VOUCHER'),E('strong',expense.expenseId)));
+ const facts=add(E('div',null,'ev-facts'),pair('Expense date',fmtDate(expense.expenseDate)),pair('Status',expense.status),pair('Paid to',expense.payee),pair('Expense type',displayType(expense.expenseType)),pair('Category',expense.category),pair('Reference',expense.referenceNo));
+ const desc=add(E('div',null,'ev-description'),E('small','Description'),E('div',expense.description||'—'));
+ const total=add(E('div',null,'ev-total'),E('span','Total expense'),E('strong',m(expense.amount)));
+ const pay=add(E('div',null,'ev-facts'),pair('Payment source',expense.paymentMethod),pair('Paid amount',m(expense.paidAmount)),pair('Outstanding',m(expense.balance)),pair('Due date',fmtDate(expense.dueDate)),pair('USD equivalent',m(expense.amountUSD,'USD')),pair('Exchange rate',String(expense.exchangeRate||1)));
+ paper.append(top,facts,desc,total,pay,pair('Note',expense.note),add(E('div',null,'ev-sign'),E('span','Prepared by'),E('span','Approved by')));
+ toolbar.append(B('Print / PDF',()=>{document.body.classList.add('ev-print');try{window.print()}finally{document.body.classList.remove('ev-print')}}),B('Save PNG',savePNG));
+ async function savePNG(){
+  await document.fonts.ready;
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),W=1200;
+  const pairs=[['Expense date',fmtDate(expense.expenseDate)],['Status',expense.status],['Paid to',expense.payee],['Expense type',displayType(expense.expenseType)],['Category',expense.category],['Reference',expense.referenceNo],['Description',expense.description],['Total expense',m(expense.amount)],['Payment source',expense.paymentMethod],['Paid amount',m(expense.paidAmount)],['Outstanding',m(expense.balance)],['USD equivalent',m(expense.amountUSD,'USD')],['Exchange rate',String(expense.exchangeRate||1)],['Due date',fmtDate(expense.dueDate)],['Note',expense.note]];
+  ctx.font='28px Arial, "Khmer OS System", sans-serif';
+  function wrap(value,max){const out=[];for(const para of String(value||'—').split('\n')){let line='';for(const ch of Array.from(para)){if(ctx.measureText(line+ch).width>max&&line){out.push(line);line=''}line+=ch}out.push(line)}return out}
+  const rows=pairs.map(([k,v])=>[k,wrap(v,730)]);
+  canvas.width=W;canvas.height=250+rows.reduce((n,[k,v])=>n+Math.max(54,42*v.length+14),0)+160;
+  ctx.fillStyle='white';ctx.fillRect(0,0,W,canvas.height);ctx.fillStyle='#173b60';ctx.font='bold 48px Arial';ctx.fillText('BIG BROTHER',55,78);ctx.font='25px Arial';ctx.fillText('Finance & Accounting',55,116);ctx.textAlign='right';ctx.font='bold 34px Arial';ctx.fillText('EXPENSE VOUCHER',W-55,80);ctx.font='26px Arial';ctx.fillText(expense.expenseId,W-55,122);ctx.textAlign='left';ctx.fillRect(55,155,W-110,3);
+  let y=194;
+  for(const [k,lines] of rows){const h=Math.max(54,42*lines.length+14);if(k==='Total expense'){ctx.fillStyle='#e6f0fa';ctx.fillRect(55,y-28,W-110,h)}ctx.fillStyle='#47617b';ctx.font='25px Arial';ctx.fillText(k,64,y+4);ctx.fillStyle='#173b60';ctx.font=(k==='Total expense'?'bold ':'')+'28px Arial, "Khmer OS System", sans-serif';for(let i=0;i<lines.length;i++)ctx.fillText(lines[i],392,y+4+i*42);y+=h;ctx.fillStyle='#e2e8ee';ctx.fillRect(55,y-26,W-110,1)}
+  y+=72;ctx.fillStyle='#738293';ctx.fillRect(65,y,450,2);ctx.fillRect(685,y,450,2);ctx.font='25px Arial';ctx.fillText('Prepared by',65,y+40);ctx.fillText('Approved by',685,y+40);
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));if(!blob)throw Error('Unable to generate voucher image');const url=URL.createObjectURL(blob),a=E('a');a.href=url;a.download=expense.expenseId+'.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ }
+ overlay.hidden=false;
+ const rpc=p=>window.BBExpensesAdapter.rpc('bb_expense_editor',{p});
+ rpc({op:'get',id:expenseId}).then(data=>{
+  if(grid.firstChild!==toolbar)return;
+  if(data.blocked)toolbar.append(E('small',data.blocked,'ev-warning'));
+  else toolbar.prepend(B('Edit expense',()=>edit(data)));
+  if(data.history.length)toolbar.append(B('Edit history',()=>history(data.history)));
+ }).catch(()=>{}); // Non-admin receipt viewers retain access to the voucher.
+ function history(rows){
+  const box=E('div',null,'ev-edit');box.append(B('Back to voucher',()=>showExpenseDetail(expenseId)),E('h3','Correction history'));
+  for(const h of rows){const section=E('section',null,'ev-history');section.append(E('strong',h.by+' · '+fmtDate(h.at)),E('p',h.reason));
+   for(const key of Object.keys(h.after)){if(JSON.stringify(h.before[key])!==JSON.stringify(h.after[key]))section.append(pair(key,String(h.before[key]??'—')+' → '+String(h.after[key]??'—')))}
+   box.append(section)}grid.replaceChildren(box);
+ }
+ function edit(data){
+  const ex=data.expense,root=E('div',null,'ev-edit'),form=E('form',null,'ev-form'),controls={};
+  root.append(add(E('div',null,'ev-toolbar'),B('Back to voucher',()=>showExpenseDetail(expenseId)),E('strong','Edit '+expenseId)),form);
+  function field(key,label,val,type='text',options){
+   let n;if(options){n=E('select');for(const [id,name] of options)n.add(new Option(name,id))}
+   else if(type==='textarea')n=E('textarea');else{n=E('input');n.type=type;if(type==='number')n.step='any'}
+   n.value=val??'';n.name=key;controls[key]=n;form.append(add(E('label',null,'ev-field'),E('small',label),n));return n
   }
+  field('expenseDate','Expense date',ex.expenseDate,'date');
+  const types=[...new Set(data.categories.map(c=>c.type))];
+  const type=field('expenseType','Expense type',ex.expenseType,'select',types.map(t=>[t,displayType(t)]));
+  const category=field('categoryId','Category','','select',[]);
+  function cats(){const previous=category.value;category.replaceChildren();for(const c of data.categories.filter(c=>c.type===type.value))category.add(new Option(c.name,c.id));category.value=data.categories.some(c=>c.id===previous&&c.type===type.value)?previous:data.categories.find(c=>c.name===ex.category&&c.type===type.value)?.id||category.options[0]?.value||''}
+  type.onchange=cats;cats();
+  field('payeeId','Payee',ex.payeeId,'select',data.payees.map(c=>[c.id,c.name]));
+  field('description','Description',ex.description,'textarea');
+  const cur=field('currency','Currency',ex.currency,'select',[['USD','USD'],['KHR','KHR']]);
+  const fx=field('exchangeRate','KHR per USD',ex.exchangeRate,'number');cur.onchange=()=>{if(cur.value==='USD')fx.value='1';fx.disabled=cur.value==='USD'};cur.onchange();
+  field('amount','Amount',ex.amount,'number');
+  const status=field('status','Payment status',ex.status,'select',[['PAID','Paid'],['UNPAID','Unpaid']]);
+  const method=field('paymentMethod','Payment source',ex.paymentMethod||'Cash','select',['Cash','ABA','Bank Transfer','Card','Other','Salesman Daily Sale Cash Collection'].map(x=>[x,x]));
+  const loc=field('location','Salesman location',data.deduction?.location_code||'','select',[['','Choose location'],...data.locations.map(x=>[x.code,x.name+' · '+x.salesman])]);
+  const due=field('dueDate','Due date',ex.dueDate,'date');
+  function fields(){method.closest('label').hidden=status.value!=='PAID';due.closest('label').hidden=status.value==='PAID';loc.closest('label').hidden=status.value!=='PAID'||method.value!=='Salesman Daily Sale Cash Collection'}
+  status.onchange=method.onchange=fields;fields();
+  field('referenceNo','Reference / Receipt no.',ex.referenceNo);field('note','Note',ex.note,'textarea');const reason=field('reason','Correction reason','','textarea');
+  const output=E('div',null,'ev-preview'),preview=B('Review correction',async()=>{
+   const f=Object.fromEntries(Object.entries(controls).map(([k,n])=>[k,n.value]));f.staff=data.locations.find(x=>x.code===f.location)?.staff||'';
+   if(!reason.value.trim())throw Error('Enter a correction reason');
+   const request={id:expenseId,expected:ex,fields:f,reason:reason.value.trim()};
+   const v=await rpc({...request,op:'preview'});output.replaceChildren(E('h3','Confirm correction'),pair('Original',m(v.before.amount,v.before.currency)+' · '+v.before.expenseType+' · '+(v.before.paymentMethod||'Unpaid')),pair('Corrected',m(v.after.amount,v.after.currency)+' · '+v.after.expenseType+' · '+(v.after.paymentMethod||'Unpaid')));
+   for(const c of v.cashBefore)if(+c.amount>0)output.append(pair('Restore office cash',m(c.amount,c.currency)));
+   if(v.after.paymentMethod==='Cash')output.append(pair('New office cash deduction',m(v.after.amount,v.after.currency)));
+   if(v.oldDeduction)output.append(pair('Remove existing salesman deduction',m(v.oldDeduction.amount,v.oldDeduction.currency)));
+   if(v.newDeduction)output.append(pair('Apply salesman deduction',m(v.newDeduction.amount,v.newDeduction.currency)));
+   output.append(B('Save correction',async()=>{if(!confirm('Apply these accounting changes to '+expenseId+'?'))return;await rpc({...request,op:'save',preview:v});overlay.hidden=true;await refreshAllExpenseData({quiet:false});alert('Expense corrected · '+expenseId)}));
+   output.scrollIntoView({block:'nearest'});
+  });
+  form.oninput=()=>output.replaceChildren();form.onsubmit=e=>e.preventDefault();root.append(preview,output);grid.replaceChildren(root);
+ }
+}
 
   function closeExpenseDetail(){
     $("expenseDetailOverlay").hidden = true;
